@@ -4,6 +4,7 @@ namespace ApiMedia\LaravelProfanity\Internal;
 
 use ApiMedia\LaravelProfanity\Contracts\ProfanityRuleModel;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder;
 
 /** @internal */
 final class RuleDuplicates
@@ -16,14 +17,8 @@ final class RuleDuplicates
             return null;
         }
 
-        $schema = $model::profanityRuleSchema();
         $key = $model->getKeyName();
-        $query = $model->newModelQuery()->toBase()
-            ->where($schema->patternColumn, $row[$schema->patternColumn] ?? null);
-
-        if (! $schema->uniqueByPattern) {
-            $query->where($schema->patternTypeColumn, $row[$schema->patternTypeColumn] ?? null);
-        }
+        $query = self::matchingQuery($model, $row);
 
         if ($ignoreId !== null) {
             $query->where($key, '!=', $ignoreId);
@@ -34,5 +29,25 @@ final class RuleDuplicates
         }
 
         return $query->value($key);
+    }
+
+    /** @param array<string, mixed> $row */
+    public static function matches(Model&ProfanityRuleModel $model, array $row, int|string $id): bool
+    {
+        return self::matchingQuery($model, $row)->where($model->getKeyName(), $id)->exists();
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function matchingQuery(Model&ProfanityRuleModel $model, array $row): Builder
+    {
+        $schema = $model::profanityRuleSchema();
+        $query = $model->newModelQuery()->toBase()
+            ->where($schema->patternColumn, $row[$schema->patternColumn] ?? null);
+
+        if (! $schema->uniqueByPattern) {
+            $query->where($schema->patternTypeColumn, $row[$schema->patternTypeColumn] ?? null);
+        }
+
+        return $query;
     }
 }

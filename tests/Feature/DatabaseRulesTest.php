@@ -410,8 +410,45 @@ it('checks trimmed pairs across active, inactive and deleted records and ignores
 
     expect($validate($rule, 'Лотос')->passes())->toBeTrue()
         ->and($rule->trashedRuleId())->toBeNull()
-        ->and($validate($rule, 'лотос', 'regex')->passes())->toBeTrue()
-        ->and($validate(new ProfanityPattern(ignoreId: $existing->getKey()), 'лотос')->passes())->toBeTrue();
+        ->and($validate($rule, 'лотос', 'regex')->passes())->toBeTrue();
+
+    $editRule = new ProfanityPattern(ignoreId: $existing->getKey());
+    expect($validate($editRule, 'чабрец')->errors()->first('pattern'))
+        ->toBe('Такое правило есть в корзине — восстановите его.')
+        ->and($editRule->trashedRuleId())->toBe($trashed->getKey())
+        ->and($validate($editRule, 'лотос')->passes())->toBeTrue()
+        ->and($editRule->trashedRuleId())->toBeNull();
+});
+
+it('allows editing a rule that already holds the same pair as a trashed rule', function (): void {
+    useDefaultProfanityRules();
+    Schema::table('profanity_rules', fn (Blueprint $table) => $table->dropUnique(['pattern_type', 'pattern']));
+    app()->setLocale('ru');
+
+    $trashed = ProfanityRule::create(['pattern' => 'лотос', 'pattern_type' => 'exact']);
+    $trashed->delete();
+    $live = ProfanityRule::create(['pattern' => 'лотос', 'pattern_type' => 'exact']);
+    $rule = new ProfanityPattern(ignoreId: $live->getKey());
+    $validate = fn (string $type = 'exact') => Validator::make(
+        ['pattern' => 'лотос', 'pattern_type' => $type],
+        ['pattern' => [$rule]],
+    );
+
+    expect($validate()->errors()->first('pattern'))->toBe('')
+        ->and($rule->trashedRuleId())->toBeNull();
+
+    $otherType = ProfanityRule::create(['pattern' => 'лотос', 'pattern_type' => 'wildcard']);
+    $otherType->delete();
+
+    expect($validate('wildcard')->errors()->first('pattern'))
+        ->toBe('Такое правило есть в корзине — восстановите его.')
+        ->and($rule->trashedRuleId())->toBe($otherType->getKey());
+
+    $duplicate = ProfanityRule::create(['pattern' => 'лотос', 'pattern_type' => 'exact']);
+
+    expect($validate()->errors()->first('pattern'))->toBe('Такое правило уже существует.')
+        ->and($rule->duplicateRuleId())->toBe($duplicate->getKey())
+        ->and($rule->trashedRuleId())->toBeNull();
 });
 
 it('can validate uniqueness against renamed columns of the configured model', function (): void {
@@ -458,6 +495,22 @@ final class PatternOnlyProfanityRule extends ProfanityRule
     }
 }
 
+it('allows changing the type of a rule that already holds the same pattern as a trashed rule', function (): void {
+    useDefaultProfanityRules();
+    config(['profanity.model' => PatternOnlyProfanityRule::class]);
+    $trashed = PatternOnlyProfanityRule::create(['pattern' => 'лотос', 'pattern_type' => 'regex']);
+    $trashed->delete();
+    $live = PatternOnlyProfanityRule::create(['pattern' => 'лотос', 'pattern_type' => 'exact']);
+    $rule = new ProfanityPattern(ignoreId: $live->getKey());
+    $validator = Validator::make(
+        ['pattern' => 'лотос', 'pattern_type' => 'wildcard'],
+        ['pattern' => [$rule]],
+    );
+
+    expect($validator->passes())->toBeTrue()
+        ->and($rule->trashedRuleId())->toBeNull();
+});
+
 it('finds a live duplicate of an invalid trashed rule using the record schema', function (): void {
     useDefaultProfanityRules();
     $trashed = PatternOnlyProfanityRule::create(['pattern' => 'лот(', 'pattern_type' => 'regex']);
@@ -481,14 +534,23 @@ it('returns UUID keys for live and trashed duplicate rules', function (): void {
     config(['profanity.model' => UuidProfanityRule::class]);
     $record = UuidProfanityRule::create(['pattern' => 'лотос', 'pattern_type' => 'exact']);
     $rule = new ProfanityPattern;
-    $validate = fn () => Validator::make(['pattern' => 'лотос', 'pattern_type' => 'exact'], ['pattern' => [$rule]]);
+    $validate = fn (ProfanityPattern $rule) => Validator::make(
+        ['pattern' => 'лотос', 'pattern_type' => 'exact'],
+        ['pattern' => [$rule]],
+    );
 
-    expect($validate()->fails())->toBeTrue()
+    expect($validate($rule)->fails())->toBeTrue()
         ->and($rule->duplicateRuleId())->toBe($record->getKey());
     $record->delete();
-    expect($validate()->fails())->toBeTrue()
+    expect($validate($rule)->fails())->toBeTrue()
         ->and($rule->trashedRuleId())->toBe($record->getKey())
         ->and($rule->duplicateRuleId())->toBeNull();
+
+    $live = UuidProfanityRule::create(['pattern' => 'лотос', 'pattern_type' => 'exact']);
+    $editRule = new ProfanityPattern(ignoreId: $live->getKey());
+
+    expect($validate($editRule)->passes())->toBeTrue()
+        ->and($editRule->trashedRuleId())->toBeNull();
 });
 
 final class UuidProfanityRule extends Model implements ProfanityRuleModel

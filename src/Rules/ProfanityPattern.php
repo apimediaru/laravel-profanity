@@ -101,9 +101,12 @@ final class ProfanityPattern implements DataAwareRule, ValidationRule
             return;
         }
 
-        $this->trashedRuleId = RuleDuplicates::find($model, $row, $this->ignoreId, trashed: true);
-        if ($this->trashedRuleId !== null) {
-            $fail('profanity::validation.trashed')->translate();
+        $trashedRuleId = RuleDuplicates::find($model, $row, $this->ignoreId, trashed: true);
+        if ($trashedRuleId === null || ($this->ignoreId !== null && RuleDuplicates::matches($model, $row, $this->ignoreId))) {
+            return;
         }
+
+        $this->trashedRuleId = $trashedRuleId;
+        $fail('profanity::validation.trashed')->translate();
     }
 }
