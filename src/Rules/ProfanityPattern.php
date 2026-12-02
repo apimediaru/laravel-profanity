@@ -2,9 +2,11 @@
 
 namespace ApiMedia\LaravelProfanity\Rules;
 
+use ApiMedia\LaravelProfanity\Internal\RuleDuplicates;
+use ApiMedia\LaravelProfanity\Models\ProfanityRule;
 use ApiMedia\LaravelProfanity\ProfanityFilter;
-use ApiMedia\Profanity\ProfanityPatternType;
-use ApiMedia\Profanity\RuleValidator;
+use ApiMedia\LaravelProfanity\ProfanityRuleInspector;
+use BackedEnum;
 use Closure;
 use Illuminate\Contracts\Validation\DataAwareRule;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -12,15 +14,20 @@ use Illuminate\Support\Str;
 
 final class ProfanityPattern implements DataAwareRule, ValidationRule
 {
+    public bool $implicit = true;
+
     /** @var array<string, mixed> */
     private array $data = [];
 
     private int|string|null $trashedRuleId = null;
 
+    private int|string|null $duplicateRuleId = null;
+
     public function __construct(
         private readonly int|string|null $ignoreId = null,
-        private readonly string $patternColumn = 'pattern',
-        private readonly string $patternTypeColumn = 'pattern_type',
+        private readonly int $maxLength = 255,
+        private readonly ?string $patternTypeField = null,
+        private readonly ?string $effectField = null,
     ) {}
 
     /** @param array<string, mixed> $data */
@@ -36,51 +43,67 @@ final class ProfanityPattern implements DataAwareRule, ValidationRule
         return $this->trashedRuleId;
     }
 
+    public function duplicateRuleId(): int|string|null
+    {
+        return $this->duplicateRuleId;
+    }
+
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
         $this->trashedRuleId = null;
-        $fields = str_contains($attribute, '.') ? data_get($this->data, Str::beforeLast($attribute, '.')) : $this->data;
-        $type = $fields['pattern_type'] ?? null;
-        $pattern = is_string($value) ? trim($value) : $value;
+        $this->duplicateRuleId = null;
+        $pattern = is_string($value) ? ProfanityRuleInspector::normalizePattern($value) : $value;
 
-        $entry = ['pattern_type' => $type, 'pattern' => $pattern];
-        if (is_array($fields) && array_key_exists('effect', $fields)) {
-            $entry['effect'] = $fields['effect'];
+        if ($pattern === null || $pattern === '') {
+            $fail('profanity::validation.required')->translate();
+
+            return;
         }
 
-        $error = RuleValidator::validate($entry);
+        if (is_string($pattern) && mb_strlen($pattern, 'UTF-8') > $this->maxLength) {
+            $fail('profanity::validation.max')->translate(['max' => $this->maxLength]);
+
+            return;
+        }
+
+        $modelClass = ProfanityFilter::ruleModel();
+        $schema = ($modelClass ?? ProfanityRule::class)::profanityRuleSchema();
+        $fields = str_contains($attribute, '.') ? data_get($this->data, Str::beforeLast($attribute, '.')) : $this->data;
+        $fields = is_array($fields) ? $fields : [];
+        $type = $fields[$this->patternTypeField ?? $schema->patternTypeColumn] ?? null;
+        $type = $type instanceof BackedEnum ? $type->value : $type;
+
+        $row = $fields;
+        $row[$schema->patternColumn] = $pattern;
+        $row[$schema->patternTypeColumn] = $type;
+        if ($schema->effectColumn !== null) {
+            $effect = $fields[$this->effectField ?? $schema->effectColumn] ?? null;
+            $effect = $effect instanceof BackedEnum ? $effect->value : $effect;
+            $row[$schema->effectColumn] = $effect === '' ? null : $effect;
+        }
+
+        $error = ProfanityRuleInspector::inspect($row, $modelClass)['reason'];
         if ($error !== null) {
             $fail('profanity::validation.invalid')->translate(['reason' => $error]);
 
             return;
         }
 
-        $modelClass = ProfanityFilter::ruleModel();
         if ($modelClass === null) {
             return;
         }
 
         $model = new $modelClass;
-        $key = $model->getKeyName();
-        $query = $model->newModelQuery()->toBase()
-            ->where($this->patternTypeColumn, $type instanceof ProfanityPatternType ? $type->value : $type)
-            ->where($this->patternColumn, $pattern);
+        $this->duplicateRuleId = RuleDuplicates::find($model, $row, $this->ignoreId);
+        if ($this->duplicateRuleId !== null) {
+            $fail('profanity::validation.duplicate')->translate();
 
-        if ($this->ignoreId !== null) {
-            $query->where($key, '!=', $this->ignoreId);
+            return;
         }
 
-        $deletedAt = method_exists($model, 'getDeletedAtColumn') ? $model->getDeletedAtColumn() : null;
-        $live = $deletedAt === null ? $query : (clone $query)->whereNull($deletedAt);
-
-        if ($live->exists()) {
-            $fail('profanity::validation.duplicate')->translate();
-        } elseif ($deletedAt !== null) {
-            $this->trashedRuleId = $query->whereNotNull($deletedAt)->value($key);
-
-            if ($this->trashedRuleId !== null) {
-                $fail('profanity::validation.trashed')->translate();
-            }
+        $this->trashedRuleId = RuleDuplicates::find($model, $row, $this->ignoreId, trashed: true);
+        if ($this->trashedRuleId !== null) {
+            $fail('profanity::validation.trashed')->translate();
         }
     }
 }

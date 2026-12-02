@@ -1,14 +1,14 @@
 {
     "name": "apimediaru/laravel-profanity",
-    "description": "A Laravel adapter for the apimediaru/profanity text filter.",
+    "description": "The apimediaru/profanity text filter for full Laravel applications.",
     "type": "library",
     "license": "MIT",
     "require": {
         "php": "^8.4",
         "apimediaru/profanity": "^0.1",
-        "illuminate/contracts": "^12.0|^13.0",
-        "illuminate/database": "^12.0|^13.0",
-        "illuminate/support": "^12.0|^13.0"
+        "illuminate/contracts": "^12.40|^13.0",
+        "illuminate/database": "^12.40|^13.0",
+        "illuminate/support": "^12.40|^13.0"
     },
     "require-dev": {
         "larastan/larastan": "^3.13",

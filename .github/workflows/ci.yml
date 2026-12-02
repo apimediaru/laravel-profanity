@@ -9,10 +9,14 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         include:
           - php: '8.4'
             laravel: '12.0'
+          - php: '8.4'
+            laravel: '12.0'
+            composer-flags: --prefer-lowest
           - php: '8.4'
             laravel: '13.0'
           - php: '8.5'
@@ -24,8 +28,18 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: mbstring, pdo_sqlite, xml, zip
           coverage: none
+      - name: Locate Composer download cache
+        id: composer-cache
+        run: echo "path=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.path }}
+          key: composer-${{ runner.os }}-${{ matrix.php }}-${{ matrix.laravel }}-${{ matrix.composer-flags }}-${{ hashFiles('composer.json') }}
+          restore-keys: composer-${{ runner.os }}-${{ matrix.php }}-
       - run: composer validate --strict
-      - run: composer update --with "laravel/framework:^${{ matrix.laravel }}" --prefer-dist --no-interaction --no-progress
+      - run: composer update --with "laravel/framework:^${{ matrix.laravel }}" --prefer-dist --no-interaction --no-progress ${{ matrix.composer-flags }}
+        env:
+          COMPOSER_NO_SECURITY_BLOCKING: ${{ matrix.composer-flags == '--prefer-lowest' && '1' || '' }}
       - run: composer test
       - run: composer lint
       - run: composer analyse

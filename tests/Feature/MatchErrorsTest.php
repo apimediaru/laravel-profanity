@@ -6,7 +6,7 @@ use ApiMedia\Profanity\Exceptions\ProfanityMatchFailed;
 use ApiMedia\Profanity\Profanity;
 use Illuminate\Support\Facades\Exceptions;
 
-it('continues past one failed fragment and reports it once in pass mode', function (): void {
+it('continues past one failed fragment and reports it once across scopes in pass mode', function (): void {
     Exceptions::fake();
 
     withFailedFragment('pass', function (ProfanityContract $filter, string $pattern): void {
@@ -16,6 +16,9 @@ it('continues past one failed fragment and reports it once in pass mode', functi
 
         Exceptions::assertReportedCount(1);
         Exceptions::assertReported(fn (ProfanityMatchFailed $error): bool => $error->rule === $pattern && $error->dictionaryKey === 'sample' && $error->token === 'лотос');
+        app()->forgetScopedInstances();
+        expect(app(ProfanityContract::class)->filter('лотос. чай.'))->toBe('лотос. ***.');
+        Exceptions::assertReportedCount(1);
     });
 });
 
@@ -38,14 +41,22 @@ it('applies the error policy to failures outside dictionary expressions', functi
             throw new ProfanityMatchFailed('Tokenizing text', 'Test failure', PREG_INTERNAL_ERROR);
         }
     };
-    app()->instance(Profanity::class, new Profanity($failure, $failure));
+    $core = new Profanity($failure, $failure);
+    app()->instance(Profanity::class, $core);
 
     $filter = app(ProfanityContract::class);
 
     if ($mode === 'pass') {
         expect($filter->filter('Не менять текст.'))->toBe('Не менять текст.')
             ->and($filter->contains('Не менять текст.'))->toBeFalse();
-        Exceptions::assertReportedCount(2);
+        app()->forgetScopedInstances();
+        app()->instance(Profanity::class, $core);
+        expect(app(ProfanityContract::class)->contains('Другой текст.'))->toBeFalse();
+        Exceptions::assertReportedCount(1);
+
+        Exceptions::fake();
+        expect($filter->contains('Не менять текст.'))->toBeFalse();
+        Exceptions::assertReportedCount(1);
     } else {
         expect(fn () => $filter->filter('Текст.'))->toThrow(ProfanityMatchFailed::class)
             ->and(fn () => $filter->contains('Текст.'))->toThrow(ProfanityMatchFailed::class);

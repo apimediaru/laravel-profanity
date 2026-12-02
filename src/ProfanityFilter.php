@@ -26,7 +26,7 @@ final class ProfanityFilter extends Facade
     {
         $model = config('profanity.model');
 
-        if ($model === null) {
+        if ($model === null || $model === '') {
             return null;
         }
 

@@ -1,5 +1,6 @@
 <?php
 
+use ApiMedia\LaravelProfanity\Models\ProfanityRule;
 use ApiMedia\LaravelProfanity\ProfanityFilter;
 use ApiMedia\Profanity\Contracts\ProfanityContract;
 use ApiMedia\Profanity\Contracts\ProfanityDictionaryContract;
@@ -34,6 +35,7 @@ it('loads configured dictionaries', function (mixed $dictionary): void {
 })->with([
     'class' => [LotusDictionary::class],
     'file' => [__DIR__.'/../Fixtures/dictionary.php'],
+    'stream' => ['file://'.(__DIR__.'/../Fixtures/dictionary.php')],
     'array' => [['words' => ['лотос']]],
 ]);
 
@@ -179,4 +181,53 @@ it('resolves the filter when Laravel boots from cached configuration', function 
         putenv($previous === false ? 'APP_CONFIG_CACHE' : 'APP_CONFIG_CACHE='.$previous);
         unlink($cache);
     }
+});
+
+it('resolves a relative dictionary file from the application base path regardless of cwd', function (): void {
+    $base = app()->basePath();
+    $cwd = getcwd();
+
+    try {
+        app()->setBasePath(__DIR__.'/..');
+        chdir(sys_get_temp_dir());
+        config(['profanity.dictionaries.custom' => 'Fixtures/dictionary.php']);
+
+        expect(app(ProfanityContract::class)->contains('лотос'))->toBeTrue();
+    } finally {
+        app()->setBasePath($base);
+        chdir($cwd);
+    }
+});
+
+it('reports a missing dictionary class separately from a missing file', function (): void {
+    config(['profanity.dictionaries.custom' => 'App\\Profanity\\BrandDictionry']);
+
+    expect(fn () => app(ProfanityContract::class))
+        ->toThrow(InvalidArgumentException::class, "Dictionary class 'App\\Profanity\\BrandDictionry' not found");
+});
+
+it('resolves the application binding for ProfanityContract', function (): void {
+    app()->scoped(ProfanityContract::class, fn (): ProfanityContract => new class implements ProfanityContract
+    {
+        public function filter(string $text): string
+        {
+            return $text;
+        }
+
+        public function contains(string $text): bool
+        {
+            return false;
+        }
+    });
+    DB::enableQueryLog();
+    config(['profanity.model' => ProfanityRule::class]);
+
+    $filter = app()->call(fn (ProfanityContract $filter): ProfanityContract => $filter);
+    expect($filter->filter('хуй.'))->toBe('хуй.')
+        ->and($filter->contains('хуй.'))->toBeFalse()
+        ->and(app(ProfanityContract::class))->toBe($filter)
+        ->and(DB::getQueryLog())->toBe([]);
+
+    app()->forgetScopedInstances();
+    expect(app(ProfanityContract::class))->not->toBe($filter);
 });
