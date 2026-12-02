@@ -1,0 +1,46 @@
+<?php
+
+namespace ApiMedia\LaravelProfanity;
+
+use ApiMedia\Profanity\Contracts\ProfanityContract;
+use ApiMedia\Profanity\Profanity;
+use Illuminate\Support\ServiceProvider;
+
+final class ProfanityServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->mergeConfigFrom(__DIR__.'/../config/profanity.php', 'profanity');
+
+        $this->app->singleton(ProfanityRegistry::class);
+        $this->app->scoped(Profanity::class, fn ($app) => $app->make(ProfanityFactory::class)->build());
+        $this->app->scoped(ProfanityContract::class, function ($app): ProfanityContract {
+            $filter = $app->make(Profanity::class);
+
+            return $app->make(ProfanityFactory::class)->passesOnMatchError() ? new PassOnMatchError($filter) : $filter;
+        });
+    }
+
+    public function boot(): void
+    {
+        $this->loadTranslationsFrom(__DIR__.'/../lang', 'profanity');
+
+        if (! $this->app->runningInConsole()) {
+            return;
+        }
+
+        $this->publishes([
+            __DIR__.'/../config/profanity.php' => config_path('profanity.php'),
+        ], 'profanity-config');
+
+        $this->publishes([
+            __DIR__.'/../lang' => lang_path('vendor/profanity'),
+        ], 'profanity-translations');
+
+        $migration = 'create_profanity_rules_table.php';
+        $existing = glob(database_path('migrations/*_'.$migration));
+        $this->publishes([
+            __DIR__.'/../database/migrations/'.$migration => $existing[0] ?? database_path('migrations/'.date('Y_m_d_His').'_'.$migration),
+        ], 'profanity-migrations');
+    }
+}

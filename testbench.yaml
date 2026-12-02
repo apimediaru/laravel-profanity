@@ -3,9 +3,11 @@ laravel: '@testbench'
 env:
   - CACHE_STORE=array
   - SESSION_DRIVER=array
+  - DB_CONNECTION=sqlite
+  - 'DB_DATABASE=:memory:'
 
 providers:
-  - ApiMedia\LaravelPackageStarter\LaravelPackageStarterServiceProvider
+  - ApiMedia\LaravelProfanity\ProfanityServiceProvider
 
 workbench:
   start: /
