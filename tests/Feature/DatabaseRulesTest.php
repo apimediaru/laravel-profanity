@@ -11,6 +11,7 @@ use ApiMedia\LaravelProfanity\ProfanityRuleInspector;
 use ApiMedia\LaravelProfanity\ProfanityRuleSchema;
 use ApiMedia\LaravelProfanity\ProfanityServiceProvider;
 use ApiMedia\LaravelProfanity\Rules\ProfanityPattern;
+use ApiMedia\Profanity\Contracts\ExplainsProfanity;
 use ApiMedia\Profanity\Contracts\ProfanityContract;
 use ApiMedia\Profanity\Exceptions\InvalidProfanityRule;
 use ApiMedia\Profanity\ProfanityPatternType;
@@ -827,3 +828,15 @@ it('publishes the package migration with force without overwriting the applicati
         File::deleteDirectory($directory);
     }
 });
+
+it('explains active database rules through the configured filter', function (string $mode): void {
+    useDefaultProfanityRules();
+    config(['profanity.on_match_error' => $mode]);
+    $record = ProfanityRule::create(['pattern' => 'лотос', 'pattern_type' => 'exact']);
+    $filter = app(ProfanityContract::class);
+    expect($filter)->toBeInstanceOf(ExplainsProfanity::class);
+    $report = $filter->explain('лотос');
+    expect($report->masked)->toBe($filter->filter('лотос'))
+        ->and($report->hits[0]->dictionaryKey)->toBe(ProfanityFilter::DATABASE_DICTIONARY)
+        ->and($report->hits[0]->rule->original['id'])->toBe($record->getKey());
+})->with(['pass', 'throw']);

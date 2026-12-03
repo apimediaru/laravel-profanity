@@ -19,6 +19,8 @@ use InvalidArgumentException;
  */
 final class ProfanityFilter extends Facade
 {
+    public const string DATABASE_DICTIONARY = 'database';
+
     protected static $cached = false;
 
     /** @return class-string<Model&ProfanityRuleModel>|null */

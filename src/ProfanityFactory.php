@@ -50,7 +50,7 @@ final class ProfanityFactory
 
         $model = ProfanityFilter::ruleModel();
         $reporter = $this->reporter;
-        $databaseRemoved = array_key_exists('database', $registrations) && $registrations['database'] === null;
+        $databaseRemoved = array_key_exists(ProfanityFilter::DATABASE_DICTIONARY, $registrations) && $registrations[ProfanityFilter::DATABASE_DICTIONARY] === null;
         if ($model !== null && ! $databaseRemoved) {
             try {
                 $rows = $model::activeProfanityRules()->toBase()->get();
@@ -67,7 +67,7 @@ final class ProfanityFactory
             };
             $rules = $rows->map(static fn (object $row): array => RuleMapper::map((array) $row, $model));
 
-            $builder->rules('database', $rules, onInvalid: $onInvalid);
+            $builder->rules(ProfanityFilter::DATABASE_DICTIONARY, $rules, onInvalid: $onInvalid);
         }
 
         $builder

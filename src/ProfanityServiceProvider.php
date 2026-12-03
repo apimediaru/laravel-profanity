@@ -3,6 +3,7 @@
 namespace ApiMedia\LaravelProfanity;
 
 use ApiMedia\LaravelProfanity\Internal\ProfanityReporter;
+use ApiMedia\Profanity\Contracts\ExplainsProfanity;
 use ApiMedia\Profanity\Contracts\ProfanityContract;
 use ApiMedia\Profanity\Profanity;
 use Illuminate\Support\ServiceProvider;
@@ -19,9 +20,13 @@ final class ProfanityServiceProvider extends ServiceProvider
         $this->app->scoped(ProfanityContract::class, function ($app): ProfanityContract {
             $filter = $app->make(Profanity::class);
 
-            return $app->make(ProfanityFactory::class)->passesOnMatchError()
-                ? new PassOnMatchError($filter, $app->make(ProfanityReporter::class), ProfanityFilter::ruleModel())
-                : $filter;
+            if (! $app->make(ProfanityFactory::class)->passesOnMatchError()) {
+                return $filter;
+            }
+
+            $wrapper = $filter instanceof ExplainsProfanity ? ExplainingPassOnMatchError::class : PassOnMatchError::class;
+
+            return new $wrapper($filter, $app->make(ProfanityReporter::class), ProfanityFilter::ruleModel());
         });
     }
 

@@ -7,12 +7,12 @@ use ApiMedia\Profanity\Contracts\ProfanityContract;
 use ApiMedia\Profanity\Exceptions\ProfanityException;
 
 /** @internal */
-final class PassOnMatchError implements ProfanityContract
+class PassOnMatchError implements ProfanityContract
 {
     public function __construct(
-        private readonly ProfanityContract $filter,
-        private readonly ProfanityReporter $reporter,
-        private readonly ?string $model,
+        protected readonly ProfanityContract $filter,
+        protected readonly ProfanityReporter $reporter,
+        protected readonly ?string $model,
     ) {}
 
     public function filter(string $text): string

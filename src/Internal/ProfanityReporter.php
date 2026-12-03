@@ -2,6 +2,7 @@
 
 namespace ApiMedia\LaravelProfanity\Internal;
 
+use ApiMedia\LaravelProfanity\ProfanityFilter;
 use ApiMedia\Profanity\Exceptions\ProfanityException;
 use ApiMedia\Profanity\Exceptions\ProfanityMatchFailed;
 use BackedEnum;
@@ -25,7 +26,7 @@ final class ProfanityReporter
     public function reportMatchError(ProfanityException $error, ?string $model = null): void
     {
         if ($error instanceof ProfanityMatchFailed) {
-            $source = $error->dictionaryKey === 'database' ? $model : null;
+            $source = $error->dictionaryKey === ProfanityFilter::DATABASE_DICTIONARY ? $model : null;
             $this->reportOnce($error, $source, $error->dictionaryKey, $error->rule, $error->reason);
 
             return;

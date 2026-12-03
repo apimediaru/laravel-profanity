@@ -47,7 +47,9 @@ it('applies the error policy to failures outside dictionary expressions', functi
     $filter = app(ProfanityContract::class);
 
     if ($mode === 'pass') {
-        expect($filter->filter('Не менять текст.'))->toBe('Не менять текст.')
+        expect($filter->explain('Не менять текст.')->masked)->toBe('Не менять текст.')
+            ->and($filter->explain('Не менять текст.')->pcreEvents[0]->disabled)->toBeFalse()
+            ->and($filter->filter('Не менять текст.'))->toBe('Не менять текст.')
             ->and($filter->contains('Не менять текст.'))->toBeFalse();
         app()->forgetScopedInstances();
         app()->instance(Profanity::class, $core);
@@ -58,7 +60,8 @@ it('applies the error policy to failures outside dictionary expressions', functi
         expect($filter->contains('Не менять текст.'))->toBeFalse();
         Exceptions::assertReportedCount(1);
     } else {
-        expect(fn () => $filter->filter('Текст.'))->toThrow(ProfanityMatchFailed::class)
+        expect(fn () => $filter->explain('Текст.'))->toThrow(ProfanityMatchFailed::class)
+            ->and(fn () => $filter->filter('Текст.'))->toThrow(ProfanityMatchFailed::class)
             ->and(fn () => $filter->contains('Текст.'))->toThrow(ProfanityMatchFailed::class);
         Exceptions::assertNothingReported();
     }

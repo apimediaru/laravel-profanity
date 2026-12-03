@@ -250,3 +250,7 @@ composer workbench:serve
 Workbench показывает отфильтрованный текст на `http://localhost:8000`. Тесты Pest используют Testbench и SQLite в памяти. CI проверяет Laravel 12 и 13, включая отдельную установку минимальных версий зависимостей на PHP 8.4 с `--prefer-lowest` и `COMPOSER_NO_SECURITY_BLOCKING=1`. Эта установка проверяет Laravel 12.40.0.
 
 Лицензия [MIT](LICENSE).
+
+## Разбор текста
+
+Фильтр из контейнера реализует `ApiMedia\Profanity\Contracts\ExplainsProfanity` при обеих настройках `on_match_error`. В отчёте правила из БД имеют ключ `ProfanityFilter::DATABASE_DICTIONARY` и идентификатор в `$hit->rule->original['id']`. При подмене `ProfanityContract` поддержка `explain()` определяется через `instanceof ExplainsProfanity`.
